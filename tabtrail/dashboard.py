@@ -65,7 +65,7 @@ const tiles = [["Topics", T.length], ["Rising", T.filter(t => t.trend === "risin
 document.getElementById("tiles").append(...tiles.map(([k, v]) => el("div", {className: "tile"}, el("b", {textContent: v.toLocaleString()}), el("span", {className: "mute", textContent: k}))));
 const chips = (id, field, values) => document.getElementById(id).append(...values.map(v => {
   const b = el("button", {textContent: v}); b.onclick = () => { st[field] = v; draw(); }; b.dataset.f = field; b.dataset.v = v; return b; }));
-chips("trends", "trend", ["all", "rising", "steady", "fading"]); chips("sources", "source", ["all", "brave", "claude", "pi"]);
+chips("trends", "trend", ["all", "rising", "steady", "fading"]); chips("sources", "source", ["all", "brave", "claude", "pi", "antigravity"]);
 const cols = [["rank", "#", 1], ["words", "Topic (top words)"], ["score", "Score", 1], ["trend_ratio", "Trend ratio", 1], ["trend", "Trend"],
   ["attention_h", "Hours (all time)", 1], ["events", "Events", 1], ["items", "Items", 1], ["sources", "Sources"]];
 document.getElementById("head").append(...cols.map(([k, label, n]) => {

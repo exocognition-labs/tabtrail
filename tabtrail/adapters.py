@@ -97,4 +97,37 @@ def pi(cfg, con):
             rows.append((f"pi:{mid}", "pi", head.get("id", f.stem), _ts(r.get("timestamp", "") or ""), head.get("cwd", ""), t, f"{f}#L{i}"))
     return _insert_chats(con, rows, "pi")
 
-ALL = {"brave": brave, "claude": claude, "pi": pi}
+def antigravity_transcripts(cfg):
+    dirs = getattr(cfg, "antigravity_dirs", None)
+    if dirs is None:
+        dirs = (cfg.antigravity_dir,)
+    for d in dirs:
+        yield from d.glob("*/.system_generated/logs/transcript_full.jsonl")
+
+IDE_REQUEST = re.compile(r"(?:^|\n)<USER_REQUEST>(.*?)</USER_REQUEST>\s*<ADDITIONAL_METADATA>", re.S)
+
+def antigravity(cfg, con):
+    """Read explicit user input from Antigravity IDE and CLI transcripts, not generated artifacts."""
+    rows = []
+    for f in antigravity_transcripts(cfg):
+        session = f.parents[2].name
+        try:
+            stream = f.open(encoding="utf-8", errors="replace")
+        except FileNotFoundError:
+            continue  # the IDE may remove a transcript after discovery
+        with stream:
+            for i, line in enumerate(stream, 1):
+                try: r = json.loads(line)
+                except ValueError: continue
+                if not isinstance(r, dict) or (r.get("source"), r.get("type")) != ("USER_EXPLICIT", "USER_INPUT"): continue
+                content, step, ts = r.get("content"), r.get("step_index"), _ts(r.get("created_at"))
+                if not isinstance(content, str) or type(step) is not int or ts is None: continue
+                # The IDE wraps the typed prompt with separate generated metadata.
+                request = IDE_REQUEST.search(content)
+                if not request and "<USER_REQUEST>" in content and "<ADDITIONAL_METADATA>" in content: continue
+                t = _redact((request.group(1) if request else content).strip())
+                if not t or t.startswith(SKIP_START) or AGENT_WRITTEN.search(t): continue
+                rows.append((f"antigravity:{session}:{step}", "antigravity", session, ts, "", t, f"{f}#L{i}"))
+    return _insert_chats(con, rows, "antigravity")
+
+ALL = {"brave": brave, "claude": claude, "pi": pi, "antigravity": antigravity}

@@ -1,8 +1,8 @@
 """Simple checks for the filters, the brave adapter and the topic writes."""
-import json, sqlite3
+import json, os, sqlite3
 from types import SimpleNamespace
 import duckdb, numpy as np, pandas as pd, pytest
-from tabtrail import adapters, db, pipeline, query
+from tabtrail import adapters, config, db, pipeline, query
 
 def test_secrets_are_redacted():
     assert adapters._redact("my key is sk-abcdefghijklmnop1234 ok") == "my key is [secret] ok"
@@ -57,6 +57,65 @@ def test_brave_redacts_and_deletes_its_copy(tmp_path):
     url = con.execute("select url from brave_visits").fetchall()[0][0]
     assert "eyJ" not in url and "[secret]" in url
     assert list(cfg.raw.iterdir()) == []
+
+def test_antigravity_only_imports_explicit_prompts_once(tmp_path):
+    cfg = SimpleNamespace(antigravity_dir=tmp_path, db=tmp_path / "t.duckdb")
+    logs = tmp_path / "session" / ".system_generated" / "logs"
+    logs.mkdir(parents=True)
+    user = dict(step_index=3, source="USER_EXPLICIT", type="USER_INPUT",
+                created_at="2026-01-01T00:00:00Z", content=(
+                    "<USER_REQUEST>Debug this sk-abcdefghijklmnop1234 key</USER_REQUEST>\n"
+                    "<ADDITIONAL_METADATA>Do not import this</ADDITIONAL_METADATA>"))
+    rows = [user, dict(user, step_index=4, source="MODEL"),
+            dict(user, step_index=5, type="RUN_COMMAND"),
+            dict(user, step_index=6, content="Plannotator Inbox: generated"),
+            dict(user, step_index=7, created_at=None),
+            dict(user, step_index=9, content="Explain the <USER_REQUEST> tag")]
+    (logs / "transcript_full.jsonl").write_text("\n".join(map(json.dumps, rows)) + "\n{")
+    (logs / "transcript.jsonl").write_text(json.dumps(dict(user, step_index=8)))
+    con = db.connect(cfg)
+    assert adapters.antigravity(cfg, con)["new"] == 2
+    assert adapters.antigravity(cfg, con)["new"] == 0
+    assert con.execute("select msg_id, source, text from chat_messages order by msg_id").fetchall() == [
+        ("antigravity:session:3", "antigravity", "Debug this [secret] key"),
+        ("antigravity:session:9", "antigravity", "Explain the <USER_REQUEST> tag")]
+    assert not list(adapters.antigravity_transcripts(SimpleNamespace(antigravity_dir=tmp_path / "absent")))
+
+
+def test_antigravity_imports_both_ide_and_cli_dirs(tmp_path, monkeypatch):
+    ide_dir = tmp_path / "antigravity-ide" / "brain"
+    cli_dir = tmp_path / "antigravity-cli" / "brain"
+    missing_dir = tmp_path / "antigravity" / "brain"
+    for d, sess, text in [
+        (ide_dir, "ide-sess", "How does DuckDB handle concurrent reads?"),
+        (cli_dir, "cli-sess", "Compare agy CLI and Pi harness performance"),
+    ]:
+        logs = d / sess / ".system_generated" / "logs"
+        logs.mkdir(parents=True)
+        row = dict(step_index=1, source="USER_EXPLICIT", type="USER_INPUT",
+                   created_at="2026-01-02T00:00:00Z", content=f"<USER_REQUEST>{text}</USER_REQUEST>\n<ADDITIONAL_METADATA>x</ADDITIONAL_METADATA>")
+        (logs / "transcript_full.jsonl").write_text(json.dumps(row) + "\n")
+
+    cfg = SimpleNamespace(antigravity_dirs=(ide_dir, cli_dir, missing_dir), db=tmp_path / "t.duckdb")
+    con = db.connect(cfg)
+    assert adapters.antigravity(cfg, con)["new"] == 2
+    assert adapters.antigravity(cfg, con)["new"] == 0
+    assert con.execute("select msg_id, text from chat_messages order by msg_id").fetchall() == [
+        ("antigravity:cli-sess:1", "Compare agy CLI and Pi harness performance"),
+        ("antigravity:ide-sess:1", "How does DuckDB handle concurrent reads?"),
+    ]
+
+    monkeypatch.delenv("TABTRAIL_ANTIGRAVITY_DIR", raising=False)
+    monkeypatch.setenv("TABTRAIL_HOME", str(tmp_path / "home"))
+    default_cfg = config.load()
+    names = [str(p) for p in default_cfg.antigravity_dirs]
+    assert any(n.endswith(".gemini/antigravity-ide/brain") for n in names)
+    assert any(n.endswith(".gemini/antigravity-cli/brain") for n in names)
+
+    monkeypatch.setenv("TABTRAIL_ANTIGRAVITY_DIR", f"{ide_dir}{os.pathsep}{cli_dir}")
+    custom_cfg = config.load()
+    assert custom_cfg.antigravity_dirs == (ide_dir, cli_dir)
+
 
 def test_steady_attention_is_steady(tmp_path):
     import time

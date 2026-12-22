@@ -34,7 +34,7 @@ def main(argv=None):
     r = sub.add_parser("run", help="run the pipeline: " + " -> ".join(STEPS)); r.add_argument("--to", choices=STEPS, default=STEPS[-1], help="stop after this step")
     sub.add_parser("graph", help="list each step and the steps it needs")
     i = sub.add_parser("interests", help="interests from the latest run")
-    i.add_argument("--mode", choices=["top", "recent", "rising", "fading"], default="top"); i.add_argument("--source", choices=["brave", "claude", "pi"])
+    i.add_argument("--mode", choices=["top", "recent", "rising", "fading"], default="top"); i.add_argument("--source", choices=["brave", "claude", "pi", "antigravity"])
     i.add_argument("--limit", type=int, default=10)
     t = sub.add_parser("topic", help="one topic and its top items"); t.add_argument("topic_id", type=int); t.add_argument("--limit", type=int, default=15)
     m = sub.add_parser("match", help="which topic new text would join (nothing is saved)")

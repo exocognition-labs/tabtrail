@@ -1,7 +1,7 @@
 """Structured questions over the latest run. Read-only: nothing here changes the database."""
 import os, time
 import numpy as np
-from . import db, pipeline
+from . import adapters, db, pipeline
 
 STALE_HOURS = float(os.environ.get("TABTRAIL_STALE_HOURS", "24"))
 TREND = f"CASE WHEN trend_ratio >= {pipeline.RISING} THEN 'rising' WHEN trend_ratio <= {pipeline.FADING} THEN 'fading' ELSE 'steady' END"
@@ -39,6 +39,11 @@ def last_run(cfg):
         if d.exists():
             m = max((f.stat().st_mtime for f in d.rglob("*.jsonl")), default=0)
             if m: newest[name] = int(m)
+    if "antigravity" in cfg.sources:
+        for f in adapters.antigravity_transcripts(cfg):
+            try: m = int(f.stat().st_mtime)
+            except FileNotFoundError: continue
+            newest["antigravity"] = max(m, newest.get("antigravity", 0))
     age_h = round((time.time() - last) / 3600, 1) if last else None
     new_data = [s for s, m in newest.items() if last is None or m > last]
     stale = last is None or age_h > STALE_HOURS

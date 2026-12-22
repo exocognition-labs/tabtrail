@@ -26,6 +26,7 @@ class Config:
     profile: pathlib.Path
     claude_dir: pathlib.Path
     pi_dir: pathlib.Path
+    antigravity_dirs: tuple[pathlib.Path, ...]
     sources: tuple
     ollama: str
     embed_model: str
@@ -34,6 +35,8 @@ class Config:
     llm_model: str
     min_seconds: int
 
+    @property
+    def antigravity_dir(self) -> pathlib.Path: return self.antigravity_dirs[0]
     @property
     def db(self): return self.home / "tabtrail.duckdb"
     @property
@@ -49,10 +52,21 @@ def load() -> Config:
     home.mkdir(parents=True, exist_ok=True)
     # local LLM weights live with the data, not in the shared Hugging Face cache
     os.environ.setdefault("HF_HUB_CACHE", str(home / "models"))
+    default_agy = os.pathsep.join(str(HOME / p) for p in (
+        ".gemini/antigravity-ide/brain",
+        ".gemini/antigravity-cli/brain",
+        ".gemini/antigravity/brain",
+    ))
+    agy_dirs = tuple(
+        pathlib.Path(p.strip()).expanduser()
+        for p in _env("ANTIGRAVITY_DIR", default_agy).split(os.pathsep)
+        if p.strip()
+    )
     return Config(home=home, browser=browser, profile=profile,
         claude_dir=pathlib.Path(_env("CLAUDE_DIR", str(HOME / ".claude/projects"))).expanduser(),
         pi_dir=pathlib.Path(_env("PI_DIR", str(HOME / ".pi/agent/sessions"))).expanduser(),
-        sources=tuple(s.strip() for s in _env("SOURCES", "brave,claude,pi").split(",") if s.strip()),
+        antigravity_dirs=agy_dirs,
+        sources=tuple(s.strip() for s in _env("SOURCES", "brave,claude,pi,antigravity").split(",") if s.strip()),
         ollama=_env("OLLAMA", "http://localhost:11434"), embed_model=_env("EMBED_MODEL", "nomic-embed-text"),
         lines=_env("LINES", "mlx"), lines_per_run=int(_env("LINES_PER_RUN", "200")),
         llm_model=_env("LLM_MODEL", "mlx-community/Qwen3-1.7B-4bit"),

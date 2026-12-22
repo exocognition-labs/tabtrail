@@ -38,7 +38,7 @@ tabtrail turns those rows into **topics**. For each topic, it tells you:
 
 - **how much** attention you gave it,
 - **whether** the interest is rising, steady or fading,
-- **where** it came from (browser, Claude Code or Pi),
+- **where** it came from (browser, Claude Code, Pi or Antigravity IDE),
 - **whether new text belongs to it**, for example a headline in a feed.
 
 ## What you get
@@ -283,9 +283,10 @@ Set these environment variables.
 | `TABTRAIL_HOME` | `data/` in the checkout (`~/.local/share/tabtrail` for a normal package install) | Location of the database, `profile.md` and the MLX model files |
 | `TABTRAIL_BROWSER` | `brave` | `brave`, `chrome`, `edge` or `arc` |
 | `TABTRAIL_PROFILE` | found from the browser | Folder that contains the `History` file |
-| `TABTRAIL_SOURCES` | `brave,claude,pi` | Sources to read. `brave` is the browser source for all four browsers |
+| `TABTRAIL_SOURCES` | `brave,claude,pi,antigravity` | Sources to read. `brave` is the browser source for all four browsers |
 | `TABTRAIL_CLAUDE_DIR` | `~/.claude/projects` | Claude Code logs |
 | `TABTRAIL_PI_DIR` | `~/.pi/agent/sessions` | Pi logs |
+| `TABTRAIL_ANTIGRAVITY_DIR` | `~/.gemini/antigravity-ide/brain` | Antigravity IDE transcript root. Only explicit user prompts in available full transcripts are imported; the standalone app, CLI and agent artifacts are excluded. |
 | `TABTRAIL_LINES` | `mlx` | `mlx` or `truncate`, for long chat messages |
 | `TABTRAIL_LINES_PER_RUN` | `200` | Maximum new summaries in each run |
 | `TABTRAIL_LLM_MODEL` | `mlx-community/Qwen3-1.7B-4bit` | Summary model |

@@ -7,7 +7,7 @@ tabtrail turns local browser history and AI chat logs into a map of interests. A
 | Path | Contents |
 |---|---|
 | `tabtrail/pipeline.py` | The pipeline. One public function is one Hamilton step. |
-| `tabtrail/adapters.py` | One adapter per source: `brave`, `claude`, `pi`. |
+| `tabtrail/adapters.py` | One adapter per source: `brave`, `claude`, `pi`, `antigravity`. |
 | `tabtrail/query.py` | Read-only questions: `interests`, `topic`, `match`, `last_run`. |
 | `tabtrail/cli.py` | The `tabtrail` command. |
 | `tabtrail/dashboard.py` | `tabtrail dashboard`: one static HTML page of the latest run, in the data folder. |
@@ -62,7 +62,7 @@ After a change to clustering or filters, check the result:
 ## For an AI agent that uses tabtrail
 
 1. Run `tabtrail --json last-run`. If `should_run` is true, run `tabtrail run`.
-2. Ask with `tabtrail --json interests --mode top|recent|rising|fading`. Add `--source brave|claude|pi` to filter.
+2. Ask with `tabtrail --json interests --mode top|recent|rising|fading`. Add `--source brave|claude|pi|antigravity` to filter.
 3. Look inside a topic with `tabtrail --json topic <topic_id>`.
 4. Place new text with `tabtrail --json match --kind search|page|chat --text "..."`. The text is not saved.
 
