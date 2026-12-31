@@ -1,0 +1,36 @@
+version: "3"
+
+tasks:
+  default:
+    cmds:
+      - task --list
+    silent: true
+
+  check:
+    desc: Run all offline checks
+    deps: [test]
+
+  test:
+    desc: Run pytest suite
+    cmds:
+      - uv run pytest
+
+  status:
+    desc: Show last pipeline run metadata (JSON)
+    cmds:
+      - tabtrail --json last-run
+
+  interests:
+    desc: Show rising interest topics
+    cmds:
+      - tabtrail interests --mode rising
+
+  run:
+    desc: Refresh tabtrail index from local sources
+    cmds:
+      - tabtrail run
+
+  dashboard:
+    desc: Generate static HTML dashboard for latest run
+    cmds:
+      - tabtrail dashboard
