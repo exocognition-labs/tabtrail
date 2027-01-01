@@ -351,3 +351,56 @@ To add a source, write one function in [`adapters.py`](tabtrail/adapters.py) and
 ## License
 
 [MIT](LICENSE)
+
+## Read your interest map on another machine
+
+Export a completed run to a new directory. To share a topic name, pass
+`--label TOPIC_ID=LABEL` for that topic. Topics without an explicit label have a
+blank label in the snapshot.
+
+```bash
+tabtrail --json export ./my-map --label '3=Agent evaluation'
+tabtrail --json snapshot ./my-map --mode rising
+```
+
+The snapshot contains aggregate scores, trends, counts, source tags, and the
+labels you supply. Topic IDs refer to the snapshot that contains them.
+TabTrail keeps example text, browser URLs, chat logs, and vectors local.
+
+### Publish and read a private dataset
+
+Install the optional Hub dependency with `uv sync --extra hub` in a checkout,
+or install `tabtrail[hub]` with your usual package installer. Sign in with
+`hf auth login`. Install TruffleHog if you publish labels. Use the snapshot ID
+printed by the export command.
+
+```bash
+tabtrail push ./my-map --repo OWNER/tabtrail --approve SNAPSHOT_ID --create
+tabtrail pull --repo OWNER/tabtrail
+tabtrail --json snapshot --repo OWNER/tabtrail --topic 3
+```
+
+Use `pull --revision COMMIT_ID` to select the exact published revision. After
+a pull, `snapshot --repo` reads the validated cache without a connection or a
+local browser or chat store.
+
+### Schedule an unlabeled refresh
+
+Use a dedicated private dataset for scheduled publishing.
+
+```bash
+tabtrail sync --repo OWNER/tabtrail-metrics --create
+```
+
+Schedule `tabtrail sync --repo OWNER/tabtrail-metrics` with your existing
+scheduler after the local `tabtrail run`. For example, a cron entry for an
+hourly publish can use the following command. Replace both paths and the
+dataset name with your own values.
+
+```cron
+0 * * * * TABTRAIL_HOME=/path/to/tabtrail/data /path/to/tabtrail sync --repo OWNER/tabtrail-metrics
+```
+
+Sync publishes the latest completed run with blank labels. It skips identical
+snapshots and refuses a dataset used for manual publishing. Regular
+`tabtrail run` stores results locally.

@@ -63,13 +63,16 @@ def main(argv=None):
     pull = sub.add_parser("pull", help="download a private interest snapshot for offline use")
     pull.add_argument("--repo", required=True)
     pull.add_argument("--revision", help="full Hub commit ID")
+    sync = sub.add_parser("sync", help="publish unlabeled topic metrics from the latest completed run")
+    sync.add_argument("--repo", required=True, help="dedicated private dataset for scheduled metrics")
+    sync.add_argument("--create", action="store_true", help="create the dataset privately if it does not exist")
     a = p.parse_args(argv); cfg = config.load()
     if a.cmd == "run": out = run(cfg, a.to)
     elif a.cmd == "graph":
         dr = build()
         out = {v.name: sorted(v.required_dependencies) for v in dr.list_available_variables() if v.name in STEPS}
     elif a.cmd == "profile": print(cfg.profile_md.read_text()); return
-    elif a.cmd in ("export", "snapshot", "push", "pull"):
+    elif a.cmd in ("export", "snapshot", "push", "pull", "sync"):
         from . import hub, query, snapshot
         try:
             if a.cmd == "export":
@@ -79,8 +82,10 @@ def main(argv=None):
                 out = snapshot.show(directory, a.topic, a.mode, a.source, a.limit)
             elif a.cmd == "push":
                 out = hub.push(cfg, a.repo, a.directory, a.approve, a.create)
-            else:
+            elif a.cmd == "pull":
                 out = hub.pull(cfg, a.repo, a.revision)
+            else:
+                out = hub.sync(cfg, a.repo, a.create)
         except (snapshot.SnapshotError, query.Busy) as error:
             p.exit(1, f"{error}\n")
     else:

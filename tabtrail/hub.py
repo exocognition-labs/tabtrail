@@ -10,6 +10,7 @@ from . import adapters, snapshot
 
 CARD = "README.md"
 CARD_BYTES = b"---\ntags:\n- tabtrail\n---\n# TabTrail interest map\n\nA versioned snapshot of aggregate interest scores.\n"
+METRICS_CARD = CARD_BYTES + b"\nThis dataset receives unlabeled snapshots from scheduled refreshes.\n"
 REVISION = re.compile(r"[0-9a-f]{40}")
 REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
@@ -82,7 +83,7 @@ def _record(path, data):
             Path(temp.name).unlink(missing_ok=True)
 
 
-def _publish(api, repo, staged, manifest, create):
+def _publish(api, repo, staged, manifest, create, card):
     from huggingface_hub import CommitOperationAdd
     from huggingface_hub.errors import HfHubHTTPError, RepositoryNotFoundError
     from httpx import TransportError
@@ -98,8 +99,8 @@ def _publish(api, repo, staged, manifest, create):
         head = _private(api, repo)
         files = {file.rfilename for file in head.siblings or ()}
         if snapshot.MANIFEST in files:
-            if CARD not in files or _download(api, repo, CARD, head.sha).read_bytes() != CARD_BYTES:
-                raise snapshot.SnapshotError("The destination does not have the TabTrail dataset card.")
+            if CARD not in files or _download(api, repo, CARD, head.sha).read_bytes() != card:
+                raise snapshot.SnapshotError("Choose a dataset for this publishing mode. The destination has a different dataset card.")
             remote = _download(api, repo, snapshot.MANIFEST, head.sha).read_bytes()
             if remote == snapshot._json(manifest) and {snapshot.TABLE, CARD} <= files:
                 table = _download(api, repo, snapshot.TABLE, head.sha)
@@ -129,6 +130,10 @@ def _publish(api, repo, staged, manifest, create):
 
 
 def push(cfg, repo, directory, approval, create=False):
+    return _push(cfg, repo, directory, approval, create, CARD_BYTES)
+
+
+def _push(cfg, repo, directory, approval, create, card):
     repo = _repo(repo)
     manifest, rows = snapshot.read(directory)
     if approval != manifest["snapshot_id"]:
@@ -141,18 +146,27 @@ def push(cfg, repo, directory, approval, create=False):
         if snapshot._digest((staged / snapshot.TABLE).read_bytes()) != manifest["table_sha256"]:
             raise snapshot.SnapshotError("Snapshot encoding differs. Export a fresh snapshot before publishing.")
         (staged / snapshot.MANIFEST).write_bytes(snapshot._json(manifest))
-        (staged / CARD).write_bytes(CARD_BYTES)
+        (staged / CARD).write_bytes(card)
         api = _client()
         from huggingface_hub.errors import HfHubHTTPError
         from httpx import TransportError
 
         try:
-            revision, changed = _publish(api, repo, staged, manifest, create)
+            revision, changed = _publish(api, repo, staged, manifest, create, card)
         except (HfHubHTTPError, TransportError, OSError):
             raise snapshot.SnapshotError("Could not publish to the private dataset. Check access and connectivity.") from None
     receipt = {"repo": repo, "revision": revision, "snapshot_id": approval}
     _record(_cache(cfg, repo) / "published.json", receipt)
     return {**receipt, "changed": changed}
+
+
+def sync(cfg, repo, create=False):
+    """Publish the latest completed run without any labels, for unattended jobs."""
+    _repo(repo)
+    with TemporaryDirectory() as temporary:
+        directory = Path(temporary) / "snapshot"
+        manifest = snapshot.export(cfg, directory)
+        return _push(cfg, repo, directory, manifest["snapshot_id"], create, METRICS_CARD)
 
 
 def pull(cfg, repo, revision=None):

@@ -49,6 +49,8 @@ def test_invalid_snapshots_fail(tmp_path, interest_map):
 
 
 def test_hub_roundtrip_and_interrupted_download(tmp_path, interest_map, monkeypatch):
+    from httpx import ReadTimeout
+
     from tabtrail import hub
 
     class FakeHub:
@@ -58,6 +60,7 @@ def test_hub_roundtrip_and_interrupted_download(tmp_path, interest_map, monkeypa
             self.remote.mkdir()
             self.private = True
             self.commits = 0
+            self.lose_reply = False
 
         def dataset_info(self, repo, revision=None):
             files = [SimpleNamespace(rfilename=file.name) for file in self.remote.iterdir()]
@@ -69,6 +72,8 @@ def test_hub_roundtrip_and_interrupted_download(tmp_path, interest_map, monkeypa
             self.head = str(self.commits) * 40
             for operation in operations:
                 (self.remote / operation.path_in_repo).write_bytes(operation.path_or_fileobj)
+            if self.lose_reply:
+                raise ReadTimeout("response interrupted after commit")
             return SimpleNamespace(oid=self.head)
 
     api = FakeHub()
@@ -90,6 +95,8 @@ def test_hub_roundtrip_and_interrupted_download(tmp_path, interest_map, monkeypa
     assert first["changed"]
     assert not hub.push(writer, repo, bundle, approval)["changed"]
     assert api.commits == 1
+    with pytest.raises(snapshot.SnapshotError, match="publishing mode"):
+        hub.sync(writer, repo)
     hub.pull(reader, repo, first["revision"])
     cached = hub.cached(reader, repo)
     assert snapshot.show(cached)["topics"][0]["events"] == 5
@@ -98,6 +105,15 @@ def test_hub_roundtrip_and_interrupted_download(tmp_path, interest_map, monkeypa
     with pytest.raises(snapshot.SnapshotError, match="previous cache"):
         hub.pull(reader, repo)
     assert hub.cached(reader, repo) == cached
+
+    api.remote = tmp_path / "metrics"
+    api.remote.mkdir()
+    api.lose_reply = True
+    scheduled = hub.sync(writer, "tester/scheduled")
+    assert scheduled["revision"] == api.head
+    assert not hub.sync(writer, "tester/scheduled")["changed"]
+    assert snapshot.show(api.remote)["topics"][0]["label"] == ""
+    assert api.commits == 2
 
 
 def test_secret_and_scanner_failure_never_reach_hub(tmp_path, interest_map, monkeypatch):

@@ -155,6 +155,7 @@ def read(directory):
 
 def show(directory, topic_id=None, mode="top", source=None, limit=10):
     manifest, rows = read(directory)
+    manifest = {**manifest, "as_of": datetime.fromtimestamp(manifest["generated_at"], tz=timezone.utc).isoformat()}
     topics = [dict(zip(COLUMNS, row)) for row in rows]
     if topic_id is not None:
         topic = next((item for item in topics if item["topic_id"] == topic_id), None)
