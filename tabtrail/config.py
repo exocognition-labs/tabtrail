@@ -1,6 +1,6 @@
 """Settings come from environment variables, so a person or an AI agent can run any step the same way."""
 import os, pathlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 HOME = pathlib.Path.home()
 MAC = HOME / "Library/Application Support"
@@ -26,6 +26,7 @@ class Config:
     profile: pathlib.Path
     claude_dir: pathlib.Path
     pi_dir: pathlib.Path
+    codex_dir: pathlib.Path
     antigravity_dirs: tuple[pathlib.Path, ...]
     sources: tuple
     ollama: str
@@ -65,8 +66,9 @@ def load() -> Config:
     return Config(home=home, browser=browser, profile=profile,
         claude_dir=pathlib.Path(_env("CLAUDE_DIR", str(HOME / ".claude/projects"))).expanduser(),
         pi_dir=pathlib.Path(_env("PI_DIR", str(HOME / ".pi/agent/sessions"))).expanduser(),
+        codex_dir=pathlib.Path(_env("CODEX_DIR", os.environ.get("CODEX_HOME") or str(HOME / ".codex"))).expanduser(),
         antigravity_dirs=agy_dirs,
-        sources=tuple(s.strip() for s in _env("SOURCES", "brave,claude,pi,antigravity").split(",") if s.strip()),
+        sources=tuple(s.strip() for s in _env("SOURCES", "brave,claude,pi,codex,antigravity").split(",") if s.strip()),
         ollama=_env("OLLAMA", "http://localhost:11434"), embed_model=_env("EMBED_MODEL", "nomic-embed-text"),
         lines=_env("LINES", "mlx"), lines_per_run=int(_env("LINES_PER_RUN", "200")),
         llm_model=_env("LLM_MODEL", "mlx-community/Qwen3-1.7B-4bit"),

@@ -39,11 +39,13 @@ def last_run(cfg):
         if d.exists():
             m = max((f.stat().st_mtime for f in d.rglob("*.jsonl")), default=0)
             if m: newest[name] = int(m)
-    if "antigravity" in cfg.sources:
-        for f in adapters.antigravity_transcripts(cfg):
+    for name, transcripts in (("codex", adapters.codex_transcripts), ("antigravity", adapters.antigravity_transcripts)):
+        if name not in cfg.sources:
+            continue
+        for f in transcripts(cfg):
             try: m = int(f.stat().st_mtime)
             except FileNotFoundError: continue
-            newest["antigravity"] = max(m, newest.get("antigravity", 0))
+            newest[name] = max(m, newest.get(name, 0))
     age_h = round((time.time() - last) / 3600, 1) if last else None
     new_data = [s for s, m in newest.items() if last is None or m > last]
     stale = last is None or age_h > STALE_HOURS

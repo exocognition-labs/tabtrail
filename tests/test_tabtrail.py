@@ -58,6 +58,56 @@ def test_brave_redacts_and_deletes_its_copy(tmp_path):
     assert "eyJ" not in url and "[secret]" in url
     assert list(cfg.raw.iterdir()) == []
 
+def test_codex_imports_user_prompts_from_active_and_archived_sessions(tmp_path, monkeypatch, capsys):
+    from tabtrail import cli
+
+    codex_dir = tmp_path / "codex"
+    monkeypatch.setenv("CODEX_HOME", str(codex_dir))
+    monkeypatch.delenv("TABTRAIL_CODEX_DIR", raising=False)
+    monkeypatch.setenv("TABTRAIL_HOME", str(tmp_path / "store"))
+    monkeypatch.setenv("TABTRAIL_SOURCES", "codex")
+    for setting in ("PROFILE", "CLAUDE_DIR", "PI_DIR"):
+        monkeypatch.setenv(f"TABTRAIL_{setting}", str(tmp_path / setting.lower()))
+
+    def rollout(directory, session, source, records):
+        path = codex_dir / directory / f"rollout-{session}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        metadata = {"type": "session_meta", "payload": {"id": session, "source": source}}
+        path.write_text("".join(json.dumps(row) + "\n" for row in [metadata, *records]) + "{")
+
+    def message(content, role="user"):
+        return {"type": "response_item", "timestamp": "2026-01-01T00:00:00Z",
+                "payload": {"type": "message", "role": role, "content": content}}
+
+    def prompt(text):
+        return {"type": "input_text", "text": text}
+
+    user = message([prompt("Explain data retention for sk-abcdefghijklmnop1234"),
+                    prompt("<environment_context>private settings</environment_context>")])
+    active = [user, {"type": "event_msg", "payload": {"type": "user_message", "message": "duplicate"}},
+              message([prompt("Assistant response")], role="assistant"),
+              message([prompt("Injected developer setup")], role="developer"),
+              message([{"type": "hook_prompt", "text": "Generated feedback"}])]
+    rollout("sessions/2026/01/01", "active", "cli", active)
+    rollout("archived_sessions", "active", "cli", active)
+    rollout("archived_sessions", "archive", "vscode", [message([prompt("Index these Parquet data files")])])
+    rollout("sessions", "worker", {"subagent": "review"}, [message([prompt("Review this code")])])
+
+    cli.main(["--json", "run", "--to", "events"])
+    first = json.loads(capsys.readouterr().out)
+    assert first["ingest"]["codex"]["new"] == 2
+    assert first["events"]["rows"] == 2
+    cli.main(["--json", "run", "--to", "events"])
+    assert json.loads(capsys.readouterr().out)["ingest"]["codex"]["new"] == 0
+    cli.main(["--json", "last-run"])
+    assert json.loads(capsys.readouterr().out)["sources_with_new_data"] == ["codex"]
+
+    with db.connect(config.load(), read_only=True) as con:
+        assert con.execute("select session_id, text from chat_messages order by session_id").fetchall() == [
+            ("active", "Explain data retention for [secret]"), ("archive", "Index these Parquet data files")
+        ]
+
+
 def test_antigravity_only_imports_explicit_prompts_once(tmp_path):
     cfg = SimpleNamespace(antigravity_dir=tmp_path, db=tmp_path / "t.duckdb")
     logs = tmp_path / "session" / ".system_generated" / "logs"

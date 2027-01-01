@@ -283,9 +283,10 @@ Set these environment variables.
 | `TABTRAIL_HOME` | `data/` in the checkout (`~/.local/share/tabtrail` for a normal package install) | Location of the database, `profile.md` and the MLX model files |
 | `TABTRAIL_BROWSER` | `brave` | `brave`, `chrome`, `edge` or `arc` |
 | `TABTRAIL_PROFILE` | found from the browser | Folder that contains the `History` file |
-| `TABTRAIL_SOURCES` | `brave,claude,pi,antigravity` | Sources to read. `brave` is the browser source for all four browsers |
+| `TABTRAIL_SOURCES` | `brave,claude,pi,codex,antigravity` | Sources to read. `brave` is the browser source for all four browsers |
 | `TABTRAIL_CLAUDE_DIR` | `~/.claude/projects` | Claude Code logs |
 | `TABTRAIL_PI_DIR` | `~/.pi/agent/sessions` | Pi logs |
+| `TABTRAIL_CODEX_DIR` | `$CODEX_HOME` or `~/.codex` | Codex data directory. TabTrail imports user prompts from `sessions` and `archived_sessions`. |
 | `TABTRAIL_ANTIGRAVITY_DIR` | `~/.gemini/antigravity-ide/brain` | Antigravity IDE transcript root. Only explicit user prompts in available full transcripts are imported; the standalone app, CLI and agent artifacts are excluded. |
 | `TABTRAIL_LINES` | `mlx` | `mlx` or `truncate`, for long chat messages |
 | `TABTRAIL_LINES_PER_RUN` | `200` | Maximum new summaries in each run |

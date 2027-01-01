@@ -97,6 +97,61 @@ def pi(cfg, con):
             rows.append((f"pi:{mid}", "pi", head.get("id", f.stem), _ts(r.get("timestamp", "") or ""), head.get("cwd", ""), t, f"{f}#L{i}"))
     return _insert_chats(con, rows, "pi")
 
+
+def codex_transcripts(cfg):
+    for directory in ("sessions", "archived_sessions"):
+        yield from (cfg.codex_dir / directory).rglob("rollout-*.jsonl")
+
+
+def codex(cfg, con):
+    """Read human input from Codex rollouts, including archived sessions."""
+    rows = []
+    for path in codex_transcripts(cfg):
+        try:
+            stream = path.open(encoding="utf-8", errors="replace")
+        except FileNotFoundError:
+            continue  # Codex can archive a rollout after discovery
+        with stream:
+            session = None
+            cwd = ""
+            for line_number, line in enumerate(stream, 1):
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(record, dict) or not isinstance(payload := record.get("payload"), dict):
+                    continue
+                if record.get("type") == "session_meta":
+                    source = payload.get("source")
+                    if source == "subagent" or (isinstance(source, dict) and "subagent" in source):
+                        break
+                    session = payload.get("id") or path.stem
+                    cwd = payload.get("cwd") or ""
+                    continue
+                if not session or record.get("type") != "response_item":
+                    continue
+                if (payload.get("type"), payload.get("role")) != ("message", "user"):
+                    continue
+                # Codex can also write an event mirror of the same prompt.
+                content = payload.get("content")
+                if not isinstance(content, list):
+                    continue
+                text = " ".join(
+                    block["text"].strip() for block in content
+                    if isinstance(block, dict) and block.get("type") == "input_text"
+                    and isinstance(block.get("text"), str)
+                    and not block["text"].lstrip().startswith("<environment_context>")
+                ).strip()
+                text = _redact(text)
+                ts = _ts(record.get("timestamp"))
+                if ts is None or not text or text.startswith(SKIP_START) or AGENT_WRITTEN.search(text):
+                    continue
+                message = payload.get("id") or payload.get("uuid") or f"line:{line_number}"
+                rows.append((f"codex:{session}:{message}", "codex", session, ts, cwd, text,
+                             f"{path}#L{line_number}"))
+    return _insert_chats(con, rows, "codex")
+
+
 def antigravity_transcripts(cfg):
     dirs = getattr(cfg, "antigravity_dirs", None)
     if dirs is None:
@@ -130,4 +185,4 @@ def antigravity(cfg, con):
                 rows.append((f"antigravity:{session}:{step}", "antigravity", session, ts, "", t, f"{f}#L{i}"))
     return _insert_chats(con, rows, "antigravity")
 
-ALL = {"brave": brave, "claude": claude, "pi": pi, "antigravity": antigravity}
+ALL = {"brave": brave, "claude": claude, "pi": pi, "codex": codex, "antigravity": antigravity}
