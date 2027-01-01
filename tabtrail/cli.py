@@ -44,12 +44,30 @@ def main(argv=None):
     sub.add_parser("profile", help="print profile.md")
     sub.add_parser("status", help="what is stored")
     sub.add_parser("dashboard", help="write dashboard.html (all topics, scores and top items) and print its path")
+    e = sub.add_parser("export", help="write a portable interest snapshot")
+    e.add_argument("directory")
+    e.add_argument("--label", action="append", default=[], metavar="TOPIC_ID=LABEL")
+    s = sub.add_parser("snapshot", help="read a portable interest snapshot")
+    s.add_argument("directory")
+    s.add_argument("--topic", type=int)
+    s.add_argument("--mode", choices=["top", "recent", "rising", "fading"], default="top")
+    s.add_argument("--source", choices=["brave", "claude", "pi", "codex", "antigravity"])
+    s.add_argument("--limit", type=int, default=10)
     a = p.parse_args(argv); cfg = config.load()
     if a.cmd == "run": out = run(cfg, a.to)
     elif a.cmd == "graph":
         dr = build()
         out = {v.name: sorted(v.required_dependencies) for v in dr.list_available_variables() if v.name in STEPS}
     elif a.cmd == "profile": print(cfg.profile_md.read_text()); return
+    elif a.cmd in ("export", "snapshot"):
+        from . import query, snapshot
+        try:
+            if a.cmd == "export":
+                out = snapshot.export(cfg, a.directory, a.label)
+            else:
+                out = snapshot.show(a.directory, a.topic, a.mode, a.source, a.limit)
+        except (snapshot.SnapshotError, query.Busy) as error:
+            p.exit(1, f"{error}\n")
     else:
         from . import dashboard, query
         try:
