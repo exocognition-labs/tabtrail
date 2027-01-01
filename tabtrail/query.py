@@ -64,7 +64,7 @@ def interests(cfg, mode="top", source=None, limit=10):
                        [run] + ([f"%{source}%"] if source else []) + [limit]).df()
     return rows.to_dict("records")
 
-def topic(cfg, topic_id, limit=15):
+def topic(cfg, topic_id, limit=15, include_funes=False, memory=None, resolve=False):
     """One topic: its numbers and the items in it with the most attention."""
     con = _con(cfg); run = _latest(con)
     t = con.execute(f"select topic_id, words, score, trend_ratio, {TREND} as trend, items, events, attention_h, sources "
@@ -74,9 +74,33 @@ def topic(cfg, topic_id, limit=15):
     total = con.execute("select count(*) from topics where run_id=?", [run]).fetchall()[0][0]
     top = con.execute("""select ti.text from topic_items ti where ti.run_id=? and ti.topic_id=?""", [run, topic_id]).fetchall()
     texts = [r[0] for r in top]
-    return {**t.to_dict("records")[0], "rank": f"{rank} of {total}", "top_items": _item_stats(cfg, con, texts, limit)}
+    top_items, live_events = _item_stats_and_events(cfg, con, texts, limit)
+    out = {**t.to_dict("records")[0], "rank": f"{rank} of {total}", "top_items": top_items}
+    if include_funes:
+        from . import funes
+        events_rows = _topic_provenance(con, run, topic_id, live_events)
+        funes.attach_topic_evidence(out, events_rows, memory=memory, resolve=resolve)
+    return out
+
+def _topic_provenance(con, run_id, topic_id, live_events):
+    has_tie = bool(con.execute(
+        "select 1 from information_schema.tables where table_name='topic_item_events'"
+    ).fetchall())
+    if has_tie:
+        rows = con.execute(
+            "select text, source, msg_id, session_id, ts, location from topic_item_events where run_id=? and topic_id=?",
+            [run_id, topic_id],
+        ).df()
+        if not rows.empty:
+            return rows.to_dict("records")
+    if live_events.empty:
+        return []
+    return live_events[["line", "source", "msg_id", "session_id", "ts", "location"]].rename(columns={"line": "text"}).to_dict("records")
 
 def _item_stats(cfg, con, texts, limit):
+    return _item_stats_and_events(cfg, con, texts, limit)[0]
+
+def _item_stats_and_events(cfg, con, texts, limit):
     # per-item numbers are not stored, so rebuild them from the raw tables (read-only, about 2 s)
     import pandas as pd
     lines = dict(con.execute("select text_in, line from lines").fetchall())
@@ -87,7 +111,7 @@ def _item_stats(cfg, con, texts, limit):
     g = g.sort_values("attention_s", ascending=False).head(limit).reset_index()
     g["last_seen"] = pd.to_datetime(g.last_seen, unit="s").dt.strftime("%Y-%m-%d")
     g["attention_min"] = (g.attention_s / 60).round(1)
-    return g.rename(columns={"line": "text"})[["text", "attention_min", "events", "last_seen", "sources", "example_location"]].to_dict("records")
+    return g.rename(columns={"line": "text"})[["text", "attention_min", "events", "last_seen", "sources", "example_location"]].to_dict("records"), e
 
 def match(cfg, kind, text, use_mlx=False):
     """Which topic a new piece of text would join (kind: search | page | chat). Nothing is saved."""

@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS runs(run_id BIGINT PRIMARY KEY, ts BIGINT, stats JSON
 CREATE TABLE IF NOT EXISTS topics(run_id BIGINT, topic_id INT, words VARCHAR, items INT, events INT, attention_h DOUBLE,
   trend_ratio DOUBLE, score DOUBLE, sources VARCHAR, examples VARCHAR, PRIMARY KEY(run_id, topic_id));
 CREATE TABLE IF NOT EXISTS topic_items(run_id BIGINT, text VARCHAR, topic_id INT);
+CREATE TABLE IF NOT EXISTS topic_item_events(run_id BIGINT, topic_id INT, text VARCHAR, source VARCHAR, msg_id VARCHAR, session_id VARCHAR, ts BIGINT, location VARCHAR);
 CREATE TABLE IF NOT EXISTS topic_centroids(run_id BIGINT, topic_id INT, vec FLOAT[], sim_p10 DOUBLE, sim_median DOUBLE, PRIMARY KEY(run_id, topic_id));
 """
 def connect(cfg, read_only=False):

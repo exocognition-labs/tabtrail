@@ -33,22 +33,22 @@ def _clean_title(t: str) -> str:
     return t
 
 def events(ingest: dict, cfg: Config, con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
-    """source, ts, kind, text, context, location, attention_s"""
+    """source, ts, kind, text, context, location, attention_s, msg_id, session_id"""
     b = con.execute("select * from brave_visits").df()
     b = b[~b["host"].str.match(DROP_HOST)]
     s = b[b["search_term"].notna()]
     searches = pd.DataFrame({"source": "brave", "ts": s.ts, "kind": "search", "text": s.search_term.str.strip().str.lower(),
-                             "context": s.host, "location": s.url, "attention_s": SEARCH_S})
+                             "context": s.host, "location": s.url, "attention_s": SEARCH_S, "msg_id": None, "session_id": None})
     p = b[b["search_term"].isna()].copy()
     p["text"] = p["title"].map(_clean_title)
     p = p[(p.text.str.len() >= 6) & ~p.text.str.match(BRAND_ONLY)]
     p = p[(p.focus_s.fillna(0) >= cfg.min_seconds) | (p.open_s.fillna(0) >= cfg.min_seconds)]
     pages = pd.DataFrame({"source": "brave", "ts": p.ts, "kind": "page", "text": p.text, "context": p.host,
-                          "location": p.url, "attention_s": p.focus_s.fillna(0).clip(upper=MAX_PAGE_S)})
+                          "location": p.url, "attention_s": p.focus_s.fillna(0).clip(upper=MAX_PAGE_S), "msg_id": None, "session_id": None})
     c = con.execute("select * from chat_messages").df()
     c = c[(c.text.str.split().str.len() >= 4) & ~c.text.str.strip().str.match(ACK)]   # "continue", "try again": replies, not interests
     chats = pd.DataFrame({"source": c.source, "ts": c.ts, "kind": "chat", "text": c.text, "context": c.cwd,
-                          "location": c.location, "attention_s": CHAT_S})
+                          "location": c.location, "attention_s": CHAT_S, "msg_id": c.msg_id, "session_id": c.session_id})
     out = pd.concat([searches, pages, chats], ignore_index=True)
     return out[out.ts.notna()].sort_values("ts").reset_index(drop=True)
 
@@ -139,7 +139,8 @@ def clusters(embeddings: np.ndarray) -> np.ndarray:
 TOPIC_COLS = ["topic_id", "words", "items", "events", "attention_h", "trend_ratio", "score", "sources", "examples"]
 RUN_TABLES = ("topics", "topic_centroids", "topic_items")
 
-def topics(items: pd.DataFrame, clusters: np.ndarray, embeddings: np.ndarray, con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+def topics(items: pd.DataFrame, clusters: np.ndarray, embeddings: np.ndarray, con: duckdb.DuckDBPyConnection,
+           normalized: pd.DataFrame | None = None) -> pd.DataFrame:
     from sklearn.feature_extraction.text import TfidfVectorizer
     df = items.assign(topic=clusters)
     span_d = (time.time() - items.first_ts.min()) / 86400 if len(items) else 0.0   # days of history in the data
@@ -175,7 +176,20 @@ def topics(items: pd.DataFrame, clusters: np.ndarray, embeddings: np.ndarray, co
         con.register("ti", df[["text", "topic"]].assign(run_id=run_id))
         con.execute("INSERT INTO topic_items SELECT run_id, text, topic FROM ti")
         con.unregister("ti")
+        if normalized is not None and not normalized.empty:
+            topic_map = df[df.topic >= 0][["text", "topic"]].rename(columns={"text": "line", "topic": "topic_id"})
+            if not topic_map.empty:
+                cols = [c for c in ("line", "source", "msg_id", "session_id", "ts", "location") if c in normalized.columns]
+                ev = normalized[cols].merge(topic_map, on="line", how="inner")
+                for col in ("msg_id", "session_id"):
+                    if col not in ev.columns:
+                        ev[col] = None
+                ev = ev.rename(columns={"line": "text"})[["topic_id", "text", "source", "msg_id", "session_id", "ts", "location"]].assign(run_id=run_id)
+                con.register("tie", ev)
+                con.execute("INSERT INTO topic_item_events SELECT run_id, topic_id, text, source, msg_id, session_id, ts, location FROM tie")
+                con.unregister("tie")
         for tab in RUN_TABLES: con.execute(f"DELETE FROM {tab} WHERE run_id < ?", [run_id])   # only the latest run is read
+        con.execute("DELETE FROM topic_item_events WHERE run_id < ?", [run_id])
         con.commit()
     except Exception:
         con.rollback(); raise

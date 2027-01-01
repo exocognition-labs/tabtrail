@@ -37,7 +37,12 @@ def main(argv=None):
     i.add_argument("--mode", choices=["top", "recent", "rising", "fading"], default="top")
     i.add_argument("--source", choices=["brave", "claude", "pi", "codex", "antigravity"])
     i.add_argument("--limit", type=int, default=10)
-    t = sub.add_parser("topic", help="one topic and its top items"); t.add_argument("topic_id", type=int); t.add_argument("--limit", type=int, default=15)
+    t = sub.add_parser("topic", help="one topic and its top items")
+    t.add_argument("topic_id", type=int)
+    t.add_argument("--limit", type=int, default=15)
+    t.add_argument("--funes", action="store_true", help="include Funes session links and recall hints")
+    t.add_argument("--memory", help="Funes memory name or path")
+    t.add_argument("--resolve", action="store_true", help="resolve exact Funes turn sequence via `funes get`")
     m = sub.add_parser("match", help="which topic new text would join (nothing is saved)")
     m.add_argument("--kind", required=True, choices=["search", "page", "chat"]); m.add_argument("--text", required=True); m.add_argument("--mlx", action="store_true", help="summarize long chat text with the local model first")
     sub.add_parser("last-run", help="when the pipeline last ran, and whether it should run again")
@@ -91,7 +96,8 @@ def main(argv=None):
     else:
         from . import dashboard, query
         try:
-            out = {"interests": lambda: query.interests(cfg, a.mode, a.source, a.limit), "topic": lambda: query.topic(cfg, a.topic_id, a.limit),
+            out = {"interests": lambda: query.interests(cfg, a.mode, a.source, a.limit),
+                   "topic": lambda: query.topic(cfg, a.topic_id, a.limit, include_funes=a.funes or a.resolve or bool(a.memory), memory=a.memory, resolve=a.resolve),
                    "match": lambda: query.match(cfg, a.kind, a.text, a.mlx), "last-run": lambda: query.last_run(cfg),
                    "status": lambda: query.status(cfg), "dashboard": lambda: {"dashboard": dashboard.build(cfg)}}[a.cmd]()
         except query.Busy as e: out = {"error": str(e)}
