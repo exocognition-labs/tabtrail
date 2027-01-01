@@ -66,19 +66,21 @@ def interests(cfg, mode="top", source=None, limit=10):
 
 def topic(cfg, topic_id, limit=15, include_funes=False, memory=None, resolve=False):
     """One topic: its numbers and the items in it with the most attention."""
-    con = _con(cfg); run = _latest(con)
-    t = con.execute(f"select topic_id, words, score, trend_ratio, {TREND} as trend, items, events, attention_h, sources "
-                    f"from topics where run_id=? and topic_id=?", [run, topic_id]).df()
-    if t.empty: raise SystemExit(f"No topic {topic_id} in the latest run.")
-    rank = con.execute("select count(*) + 1 from topics where run_id=? and score > ?", [run, float(t.score[0])]).fetchall()[0][0]
-    total = con.execute("select count(*) from topics where run_id=?", [run]).fetchall()[0][0]
-    top = con.execute("""select ti.text from topic_items ti where ti.run_id=? and ti.topic_id=?""", [run, topic_id]).fetchall()
-    texts = [r[0] for r in top]
-    top_items, live_events = _item_stats_and_events(cfg, con, texts, limit)
+    with _con(cfg) as con:
+        run = _latest(con)
+        t = con.execute(f"select topic_id, words, score, trend_ratio, {TREND} as trend, items, events, attention_h, sources "
+                        f"from topics where run_id=? and topic_id=?", [run, topic_id]).df()
+        if t.empty: raise SystemExit(f"No topic {topic_id} in the latest run.")
+        rank = con.execute("select count(*) + 1 from topics where run_id=? and score > ?", [run, float(t.score[0])]).fetchall()[0][0]
+        total = con.execute("select count(*) from topics where run_id=?", [run]).fetchall()[0][0]
+        top = con.execute("""select ti.text from topic_items ti where ti.run_id=? and ti.topic_id=?""", [run, topic_id]).fetchall()
+        texts = [r[0] for r in top]
+        top_items, live_events = _item_stats_and_events(cfg, con, texts, limit)
+        if include_funes:
+            events_rows = _topic_provenance(con, run, topic_id, live_events)
     out = {**t.to_dict("records")[0], "rank": f"{rank} of {total}", "top_items": top_items}
     if include_funes:
         from . import funes
-        events_rows = _topic_provenance(con, run, topic_id, live_events)
         funes.attach_topic_evidence(out, events_rows, memory=memory, resolve=resolve)
     return out
 

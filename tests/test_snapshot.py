@@ -135,3 +135,33 @@ def test_secret_and_scanner_failure_never_reach_hub(tmp_path, interest_map, monk
         monkeypatch.setattr(hub.subprocess, "run", missing)
         with pytest.raises(snapshot.SnapshotError, match=match):
             hub.push(SimpleNamespace(home=tmp_path), "tester/private-map", bundle, approval)
+
+
+def test_hub_refuses_to_overwrite_a_concurrent_update(tmp_path, interest_map, monkeypatch):
+    from httpx import Request, Response
+    from huggingface_hub.errors import HfHubHTTPError
+
+    from tabtrail import hub
+
+    class ConcurrentHub:
+        head = "a" * 40
+        attempts = 0
+
+        def dataset_info(self, repo, revision=None):
+            return SimpleNamespace(sha=self.head, private=True, siblings=[])
+
+        def create_commit(self, repo, operations, *, parent_commit, **kwargs):
+            assert parent_commit == self.head
+            self.attempts += 1
+            self.head = "b" * 40
+            response = Response(409, request=Request("POST", "https://huggingface.co"))
+            raise HfHubHTTPError("stale parent", response=response)
+
+    api = ConcurrentHub()
+    monkeypatch.setattr(hub, "_client", lambda: api)
+    writer = SimpleNamespace(db=interest_map.db, home=tmp_path / "writer")
+    bundle = tmp_path / "bundle"
+    approval = snapshot.export(writer, bundle)["snapshot_id"]
+    with pytest.raises(snapshot.SnapshotError, match="Dataset changed"):
+        hub.push(writer, "tester/concurrent", bundle, approval)
+    assert api.attempts == 1

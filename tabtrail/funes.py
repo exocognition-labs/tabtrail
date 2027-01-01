@@ -4,6 +4,7 @@ import math
 import pathlib
 import re
 import subprocess
+import time
 
 HEADER_RE = re.compile(r"^\[([^\]]+)\]\s+user\s+seq(\d+)\s+turn=(\S+)$")
 FOOTER_RE = re.compile(r"^turns\s+(\d+)-(\d+)\s+of\s+(\d+)$")
@@ -13,6 +14,8 @@ DEFAULT_PAGE_SIZE = 200
 DEFAULT_MAX_SESSIONS = 8
 DEFAULT_MAX_PAGES_PER_SESSION = 5
 DEFAULT_MAX_CALLS = 40
+MAX_LINKS_PER_ITEM = 12
+LOOKUP_SECONDS = 30
 
 
 def _is_missing(value) -> bool:
@@ -35,22 +38,23 @@ def split_location(location: str | None) -> tuple[str | None, int | None]:
 
 
 def get_argv(session_id: str, *, memory: str | None = None, seq: int | None = None,
+             end: int | None = None,
              funes_bin: str = "funes") -> list[str]:
     """Build a shell-free argv list for `funes get`."""
-    argv = [funes_bin, "get", session_id]
+    argv = [funes_bin, "get"]
     if seq is not None:
-        argv.extend(["--from", str(seq), "--to", str(seq)])
+        argv.extend(["--from", str(seq), "--to", str(seq if end is None else end)])
     if memory:
         argv.extend(["--memory", memory])
-    return argv
+    return [*argv, "--", session_id]
 
 
 def recall_argv(query_text: str, *, memory: str | None = None, funes_bin: str = "funes") -> list[str]:
     """Build a shell-free argv list for `funes recall`."""
-    argv = [funes_bin, "recall", query_text]
+    argv = [funes_bin, "recall"]
     if memory:
         argv.extend(["--memory", memory])
-    return argv
+    return [*argv, "--", query_text]
 
 
 def _claude_ids(msg_id: str | None, session_id: str | None, location: str | None) -> tuple[str | None, str | None]:
@@ -151,12 +155,12 @@ def parse_user_turn_seqs(output: str) -> tuple[dict[str, list[int]], tuple[int, 
 
 def verify_turn_seq(session_id: str, seq: int, expected_uuid: str, *,
                     memory: str | None = None, funes_bin: str = "funes",
-                    timeout: int = 30, budget: list[int] | None = None) -> str:
+                    deadline: float, budget: list[int]) -> str:
     """Verify `(session_id, seq)` via `funes get --from N --to N` and check the first rendered header."""
-    if budget is not None:
-        if budget[0] <= 0:
-            return "budget_exceeded"
-        budget[0] -= 1
+    timeout = deadline - time.monotonic()
+    if budget[0] <= 0 or timeout <= 0:
+        return "budget_exceeded"
+    budget[0] -= 1
     argv = get_argv(session_id, memory=memory, seq=seq, funes_bin=funes_bin)
     try:
         proc = subprocess.run(argv, capture_output=True, text=True, check=False, timeout=timeout)
@@ -176,18 +180,16 @@ def verify_turn_seq(session_id: str, seq: int, expected_uuid: str, *,
 def resolve_session_turns(session_id: str, *, memory: str | None = None,
                           funes_bin: str = "funes", page_size: int = DEFAULT_PAGE_SIZE,
                           max_pages: int = DEFAULT_MAX_PAGES_PER_SESSION,
-                          timeout: int = 30, budget: list[int] | None = None) -> tuple[str, dict[str, list[int]]]:
+                          deadline: float, budget: list[int]) -> tuple[str, dict[str, list[int]]]:
     """Query `funes get` without a shell under a bounded page/call budget and collect candidate turn seqs."""
     turns: dict[str, list[int]] = {}
     start = 0
     for _ in range(max_pages):
-        if budget is not None:
-            if budget[0] <= 0:
-                return ("ok", turns) if turns else ("budget_exceeded", {})
-            budget[0] -= 1
-        argv = [funes_bin, "get", session_id, "--from", str(start), "--to", str(start + page_size - 1)]
-        if memory:
-            argv.extend(["--memory", memory])
+        timeout = deadline - time.monotonic()
+        if budget[0] <= 0 or timeout <= 0:
+            return ("ok", turns) if turns else ("budget_exceeded", {})
+        budget[0] -= 1
+        argv = get_argv(session_id, memory=memory, seq=start, end=start + page_size - 1, funes_bin=funes_bin)
         try:
             proc = subprocess.run(argv, capture_output=True, text=True, check=False, timeout=timeout)
         except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
@@ -241,6 +243,7 @@ def attach_topic_evidence(topic_data: dict, events_rows: list[dict], *,
     session_cache: dict[str, tuple[str, dict[str, list[int]]]] = {}
     verified_cache: dict[tuple[str, int, str], str] = {}
     budget = [max_calls]
+    deadline = time.monotonic() + LOOKUP_SECONDS
     linked_items = 0
     total_links = 0
     exact_links = 0
@@ -267,6 +270,9 @@ def attach_topic_evidence(topic_data: dict, events_rows: list[dict], *,
 
         links.sort(key=lambda x: (-(x["ts"] if x["ts"] is not None else -1), x["source"], x["session_id"],
                                   x["location"] or "", x["turn_uuid"] or ""))
+        if len(links) > MAX_LINKS_PER_ITEM:
+            item["funes_omitted"] = len(links) - MAX_LINKS_PER_ITEM
+            links = links[:MAX_LINKS_PER_ITEM]
 
         if resolve:
             for link in links:
@@ -283,6 +289,7 @@ def attach_topic_evidence(topic_data: dict, events_rows: list[dict], *,
                         memory=memory,
                         funes_bin=funes_bin,
                         max_pages=max_pages_per_session,
+                        deadline=deadline,
                         budget=budget,
                     )
                 status, mapping = session_cache[sess]
@@ -303,6 +310,7 @@ def attach_topic_evidence(topic_data: dict, events_rows: list[dict], *,
                             turn_uuid,
                             memory=memory,
                             funes_bin=funes_bin,
+                            deadline=deadline,
                             budget=budget,
                         )
                     vstatus = verified_cache[vkey]

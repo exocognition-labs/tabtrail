@@ -151,7 +151,7 @@ def test_claude_and_pi_links_multiple_events_and_fallbacks(tmp_path):
     assert c_real["session_id"] == "claude-sess-1"
     assert c_real["resolution"] == "session_only"
     assert "seq" not in c_real["get"]
-    assert c_real["get"]["argv"] == ["funes", "get", "claude-sess-1", "--memory", "local"]
+    assert c_real["get"]["argv"] == ["funes", "get", "--memory", "local", "--", "claude-sess-1"]
 
     # Claude fallback line ID does not give a turn UUID
     c_fb = by_source_and_uid[("claude", None)]
@@ -165,7 +165,7 @@ def test_claude_and_pi_links_multiple_events_and_fallbacks(tmp_path):
     assert p_real["session_id"] != "pi-header-id-ignored"
     assert p_real["resolution"] == "session_only"
     assert "seq" not in p_real["get"]
-    assert p_real["get"]["argv"] == ["funes", "get", pi_stem, "--memory", "local"]
+    assert p_real["get"]["argv"] == ["funes", "get", "--memory", "local", "--", pi_stem]
 
     # Pi fallback sha1 ID does not give a turn UUID
     p_fb = by_source_and_uid[("pi", None)]
@@ -229,7 +229,7 @@ def test_browser_only_topic_offers_related_recall_with_topic_words(tmp_path, mon
     assert recall is not None
     assert recall["reason"] == "browser_only"
     assert recall["query"] == out["words"]
-    assert recall["argv"] == ["funes", "recall", out["words"], "--memory", "local"]
+    assert recall["argv"] == ["funes", "recall", "--memory", "local", "--", out["words"]]
 
 
 @pytest.mark.skipif(shutil.which("funes") is None, reason="funes CLI not installed")
@@ -296,13 +296,13 @@ def test_exact_resolution_against_synthetic_isolated_funes_index(tmp_path, monke
     c_exact = by_key[("claude", claude_stem, claude_uuid)]
     assert c_exact["resolution"] == "exact"
     assert c_exact["get"]["seq"] == 2
-    assert c_exact["get"]["argv"] == ["funes", "get", claude_stem, "--from", "2", "--to", "2", "--memory", str(memory_path)]
+    assert c_exact["get"]["argv"] == ["funes", "get", "--from", "2", "--to", "2", "--memory", str(memory_path), "--", claude_stem]
 
     # Exact Pi match using file stem and unprefixed record ID
     p_exact = by_key[("pi", pi_stem, pi_rec)]
     assert p_exact["resolution"] == "exact"
     assert p_exact["get"]["seq"] == 1
-    assert p_exact["get"]["argv"] == ["funes", "get", pi_stem, "--from", "1", "--to", "1", "--memory", str(memory_path)]
+    assert p_exact["get"]["argv"] == ["funes", "get", "--from", "1", "--to", "1", "--memory", str(memory_path), "--", pi_stem]
 
     # Missing turn in an indexed session: no seq added
     c_missing_turn = by_key[("claude", claude_stem, claude_missing_uuid)]
@@ -351,4 +351,4 @@ def test_lookup_budget_and_related_recall_when_nothing_resolves(monkeypatch):
     assert recall is not None
     assert recall["reason"] == "no_resolved_links"
     assert recall["query"] == "duckdb parquet storage"
-    assert recall["argv"] == ["funes", "recall", "duckdb parquet storage", "--memory", "local"]
+    assert recall["argv"] == ["funes", "recall", "--memory", "local", "--", "duckdb parquet storage"]

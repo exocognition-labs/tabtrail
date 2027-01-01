@@ -404,3 +404,21 @@ dataset name with your own values.
 Sync publishes the latest completed run with blank labels. It skips identical
 snapshots and refuses a dataset used for manual publishing. Regular
 `tabtrail run` stores results locally.
+
+## Open a topic's evidence in Funes
+
+After a local run, ask TabTrail for session references on a topic.
+
+```bash
+tabtrail --json topic 3 --funes
+tabtrail --json topic 3 --funes --resolve --memory local
+```
+
+Each linked item contains a Funes `get` command as an argument list.
+Use `--resolve` to verify a turn against the selected Funes memory. Without
+`--memory`, Funes uses its normal memory selection. A missing turn can still
+give you a session link. Browser topics can suggest a related Funes search.
+
+Exact links use the Claude Code and Pi transcripts that both tools index.
+Use your Funes installation to read the replies and tool output. TabTrail's
+interest scores still use browser activity and user prompts.
