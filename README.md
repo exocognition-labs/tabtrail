@@ -38,7 +38,7 @@ tabtrail turns those rows into **topics**. For each topic, it tells you:
 
 - **how much** attention you gave it,
 - **whether** the interest is rising, steady or fading,
-- **where** it came from (browser, Claude Code, Pi or Antigravity IDE),
+- **where** it came from (browser, Claude Code, Pi, Codex, or Antigravity),
 - **whether new text belongs to it**, for example a headline in a feed.
 
 ## What you get
@@ -287,7 +287,7 @@ Set these environment variables.
 | `TABTRAIL_CLAUDE_DIR` | `~/.claude/projects` | Claude Code logs |
 | `TABTRAIL_PI_DIR` | `~/.pi/agent/sessions` | Pi logs |
 | `TABTRAIL_CODEX_DIR` | `$CODEX_HOME` or `~/.codex` | Codex data directory. TabTrail imports user prompts from `sessions` and `archived_sessions`. |
-| `TABTRAIL_ANTIGRAVITY_DIR` | `~/.gemini/antigravity-ide/brain` | Antigravity IDE transcript root. Only explicit user prompts in available full transcripts are imported; the standalone app, CLI and agent artifacts are excluded. |
+| `TABTRAIL_ANTIGRAVITY_DIR` | The `brain` directories in `~/.gemini/antigravity-cli`, `~/.gemini/antigravity`, and `~/.gemini/antigravity-ide` | Antigravity CLI, desktop, and IDE transcript roots. Separate custom paths with the system path separator. TabTrail imports explicit user prompts from full transcripts. |
 | `TABTRAIL_LINES` | `mlx` | `mlx` or `truncate`, for long chat messages |
 | `TABTRAIL_LINES_PER_RUN` | `200` | Maximum new summaries in each run |
 | `TABTRAIL_LLM_MODEL` | `mlx-community/Qwen3-1.7B-4bit` | Summary model |

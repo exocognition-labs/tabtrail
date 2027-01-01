@@ -162,7 +162,7 @@ def antigravity_transcripts(cfg):
 IDE_REQUEST = re.compile(r"(?:^|\n)<USER_REQUEST>(.*?)</USER_REQUEST>\s*<ADDITIONAL_METADATA>", re.S)
 
 def antigravity(cfg, con):
-    """Read explicit user input from Antigravity IDE and CLI transcripts, not generated artifacts."""
+    """Read explicit user input from Antigravity CLI, desktop app and IDE transcripts."""
     rows = []
     for f in antigravity_transcripts(cfg):
         session = f.parents[2].name
@@ -171,6 +171,7 @@ def antigravity(cfg, con):
         except FileNotFoundError:
             continue  # the IDE may remove a transcript after discovery
         with stream:
+            occurrences = {}
             for i, line in enumerate(stream, 1):
                 try: r = json.loads(line)
                 except ValueError: continue
@@ -182,7 +183,12 @@ def antigravity(cfg, con):
                 if not request and "<USER_REQUEST>" in content and "<ADDITIONAL_METADATA>" in content: continue
                 t = _redact((request.group(1) if request else content).strip())
                 if not t or t.startswith(SKIP_START) or AGENT_WRITTEN.search(t): continue
-                rows.append((f"antigravity:{session}:{step}", "antigravity", session, ts, "", t, f"{f}#L{i}"))
+                # Antigravity can reuse a step index after a retry. Keep the first imported ID.
+                occurrence = occurrences[step] = occurrences.get(step, 0) + 1
+                msg_id = f"antigravity:{session}:{step}"
+                if occurrence > 1:
+                    msg_id += f":{occurrence}"
+                rows.append((msg_id, "antigravity", session, ts, "", t, f"{f}#L{i}"))
     return _insert_chats(con, rows, "antigravity")
 
 ALL = {"brave": brave, "claude": claude, "pi": pi, "codex": codex, "antigravity": antigravity}

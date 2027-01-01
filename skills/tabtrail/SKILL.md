@@ -5,7 +5,7 @@ description: Read the user's interests from their local browser history and AI c
 
 # tabtrail for AI agents
 
-tabtrail is a local command-line tool. It reads browser history (Brave, Chrome, Edge, Arc) and chat logs (Claude Code, Pi). It groups them into topics. It gives each topic a score and a trend.
+tabtrail is a local command-line tool. It reads browser history from Brave, Chrome, Edge, and Arc. It reads user prompts from Claude Code, Pi, Codex, and Antigravity. It groups this activity into topics. It gives each topic a score and a trend.
 
 Repository: https://github.com/arjunprakash027/tabtrail
 
@@ -46,7 +46,7 @@ Put `--json` before the command. All commands except `interests` and `profile` p
 | Get the top topics | `tabtrail --json interests --mode top --limit 10` |
 | Get the topics that grow now | `tabtrail --json interests --mode rising` |
 | Get the topics that the user stopped | `tabtrail --json interests --mode fading` |
-| Get topics from one source | add `--source brave`, `--source claude` or `--source pi` |
+| Get topics from one source | add `--source <source>`, for example `--source codex` |
 | Look inside one topic | `tabtrail --json topic <topic_id>` |
 | Place a new text | `tabtrail --json match --kind search\|page\|chat --text "..."` |
 | Make a page for the user | `tabtrail dashboard` (prints the path of an HTML file) |
@@ -64,7 +64,7 @@ Put `--json` before the command. All commands except `interests` and `profile` p
 | `attention_h` | All hours of attention, with no decay. |
 | `events` | Number of visits, searches and chat messages. |
 | `words` | The top words of the topic. It is a label, not a sentence. |
-| `sources` | Sources of the topic: `brave`, `claude`, `pi`. |
+| `sources` | Topic sources. Supported values include `brave`, `claude`, `pi`, `codex`, and `antigravity`. |
 | `rank` | Position by `score`. 1 is the highest. |
 | `bucket` (match) | `existing`: the text joins `topic`. `new`: no topic is close enough. |
 | `interest_score` (match) | The `score` of the joined topic. 0 for `new`. |
