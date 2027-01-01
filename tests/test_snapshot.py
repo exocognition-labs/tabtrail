@@ -46,3 +46,76 @@ def test_invalid_snapshots_fail(tmp_path, interest_map):
         file.write(b"unexpected")
     with pytest.raises(snapshot.SnapshotError, match="Invalid"):
         snapshot.read(bundle)
+
+
+def test_hub_roundtrip_and_interrupted_download(tmp_path, interest_map, monkeypatch):
+    from tabtrail import hub
+
+    class FakeHub:
+        def __init__(self):
+            self.head = "a" * 40
+            self.remote = tmp_path / "remote"
+            self.remote.mkdir()
+            self.private = True
+            self.commits = 0
+
+        def dataset_info(self, repo, revision=None):
+            files = [SimpleNamespace(rfilename=file.name) for file in self.remote.iterdir()]
+            return SimpleNamespace(sha=revision or self.head, private=self.private, siblings=files)
+
+        def create_commit(self, repo, operations, *, parent_commit, **kwargs):
+            assert parent_commit == self.head
+            self.commits += 1
+            self.head = str(self.commits) * 40
+            for operation in operations:
+                (self.remote / operation.path_in_repo).write_bytes(operation.path_or_fileobj)
+            return SimpleNamespace(oid=self.head)
+
+    api = FakeHub()
+    monkeypatch.setattr(hub, "_client", lambda: api)
+    monkeypatch.setattr(hub, "_download", lambda _, repo, file, rev: api.remote / file)
+    writer = SimpleNamespace(db=interest_map.db, home=tmp_path / "writer")
+    reader = SimpleNamespace(home=tmp_path / "reader")
+    bundle = tmp_path / "bundle"
+    repo = "tester/private-map"
+    approval = snapshot.export(writer, bundle)["snapshot_id"]
+    with pytest.raises(snapshot.SnapshotError, match="Approve"):
+        hub.push(writer, repo, bundle, "incorrect")
+    api.private = False
+    with pytest.raises(snapshot.SnapshotError, match="private"):
+        hub.push(writer, repo, bundle, approval)
+    assert api.commits == 0
+    api.private = True
+    first = hub.push(writer, repo, bundle, approval)
+    assert first["changed"]
+    assert not hub.push(writer, repo, bundle, approval)["changed"]
+    assert api.commits == 1
+    hub.pull(reader, repo, first["revision"])
+    cached = hub.cached(reader, repo)
+    assert snapshot.show(cached)["topics"][0]["events"] == 5
+    api.head = "b" * 40
+    (api.remote / snapshot.TABLE).unlink()
+    with pytest.raises(snapshot.SnapshotError, match="previous cache"):
+        hub.pull(reader, repo)
+    assert hub.cached(reader, repo) == cached
+
+
+def test_secret_and_scanner_failure_never_reach_hub(tmp_path, interest_map, monkeypatch):
+    from tabtrail import hub
+
+    def unexpected():
+        pytest.fail("the Hub should not be contacted")
+
+    def missing(*args, **kwargs):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(hub, "_client", unexpected)
+    for label, match in [
+        ("sk-1234567890abcdefgh", "possible secret"),
+        ("Approved name", "scanner is unavailable"),
+    ]:
+        bundle = tmp_path / match.split()[0]
+        approval = snapshot.export(interest_map, bundle, [f"3={label}"])["snapshot_id"]
+        monkeypatch.setattr(hub.subprocess, "run", missing)
+        with pytest.raises(snapshot.SnapshotError, match=match):
+            hub.push(SimpleNamespace(home=tmp_path), "tester/private-map", bundle, approval)

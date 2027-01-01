@@ -48,24 +48,39 @@ def main(argv=None):
     e.add_argument("directory")
     e.add_argument("--label", action="append", default=[], metavar="TOPIC_ID=LABEL")
     s = sub.add_parser("snapshot", help="read a portable interest snapshot")
-    s.add_argument("directory")
+    source = s.add_mutually_exclusive_group(required=True)
+    source.add_argument("directory", nargs="?")
+    source.add_argument("--repo", help="read a previously downloaded dataset offline")
     s.add_argument("--topic", type=int)
     s.add_argument("--mode", choices=["top", "recent", "rising", "fading"], default="top")
     s.add_argument("--source", choices=["brave", "claude", "pi", "codex", "antigravity"])
     s.add_argument("--limit", type=int, default=10)
+    publish = sub.add_parser("push", help="publish an approved snapshot to a private Hugging Face dataset")
+    publish.add_argument("directory")
+    publish.add_argument("--repo", required=True)
+    publish.add_argument("--approve", required=True, metavar="SNAPSHOT_ID")
+    publish.add_argument("--create", action="store_true", help="create the dataset privately if it does not exist")
+    pull = sub.add_parser("pull", help="download a private interest snapshot for offline use")
+    pull.add_argument("--repo", required=True)
+    pull.add_argument("--revision", help="full Hub commit ID")
     a = p.parse_args(argv); cfg = config.load()
     if a.cmd == "run": out = run(cfg, a.to)
     elif a.cmd == "graph":
         dr = build()
         out = {v.name: sorted(v.required_dependencies) for v in dr.list_available_variables() if v.name in STEPS}
     elif a.cmd == "profile": print(cfg.profile_md.read_text()); return
-    elif a.cmd in ("export", "snapshot"):
-        from . import query, snapshot
+    elif a.cmd in ("export", "snapshot", "push", "pull"):
+        from . import hub, query, snapshot
         try:
             if a.cmd == "export":
                 out = snapshot.export(cfg, a.directory, a.label)
+            elif a.cmd == "snapshot":
+                directory = hub.cached(cfg, a.repo) if a.repo else a.directory
+                out = snapshot.show(directory, a.topic, a.mode, a.source, a.limit)
+            elif a.cmd == "push":
+                out = hub.push(cfg, a.repo, a.directory, a.approve, a.create)
             else:
-                out = snapshot.show(a.directory, a.topic, a.mode, a.source, a.limit)
+                out = hub.pull(cfg, a.repo, a.revision)
         except (snapshot.SnapshotError, query.Busy) as error:
             p.exit(1, f"{error}\n")
     else:

@@ -13,7 +13,7 @@ tasks:
   test:
     desc: Run pytest suite
     cmds:
-      - uv run pytest
+      - uv run --extra hub pytest
 
   status:
     desc: Show last pipeline run metadata (JSON)
