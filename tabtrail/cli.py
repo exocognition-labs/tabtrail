@@ -28,7 +28,7 @@ def run(cfg, to):
     return out
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="tabtrail", description="Turn your browser history and AI chats into a map of your interests. All local.")
+    p = argparse.ArgumentParser(prog="tabtrail", description="Map your interests locally and publish private snapshots on demand.")
     p.add_argument("--json", action="store_true", help="print JSON (for scripts and AI agents)")
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="run the pipeline: " + " -> ".join(STEPS)); r.add_argument("--to", choices=STEPS, default=STEPS[-1], help="stop after this step")

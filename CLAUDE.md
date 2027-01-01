@@ -1,6 +1,6 @@
 # tabtrail
 
-tabtrail turns local browser history and AI chat logs into a map of interests. All data stays on this machine.
+tabtrail turns local browser history and AI chat logs into a map of interests. Analysis stays on this machine. Explicit Hub commands publish portable interest snapshots.
 
 ## Layout
 
