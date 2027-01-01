@@ -44,7 +44,7 @@ def events(ingest: dict, cfg: Config, con: duckdb.DuckDBPyConnection) -> pd.Data
     p = p[(p.text.str.len() >= 6) & ~p.text.str.match(BRAND_ONLY)]
     p = p[(p.focus_s.fillna(0) >= cfg.min_seconds) | (p.open_s.fillna(0) >= cfg.min_seconds)]
     pages = pd.DataFrame({"source": "brave", "ts": p.ts, "kind": "page", "text": p.text, "context": p.host,
-                          "location": p.url, "attention_s": p.focus_s.fillna(0).clip(upper=MAX_PAGE_S), "msg_id": None, "session_id": None})
+                          "location": p.url, "attention_s": p.focus_s.fillna(0).clip(lower=0.0, upper=MAX_PAGE_S), "msg_id": None, "session_id": None})
     c = con.execute("select * from chat_messages").df()
     c = c[(c.text.str.split().str.len() >= 4) & ~c.text.str.strip().str.match(ACK)]   # "continue", "try again": replies, not interests
     chats = pd.DataFrame({"source": c.source, "ts": c.ts, "kind": "chat", "text": c.text, "context": c.cwd,

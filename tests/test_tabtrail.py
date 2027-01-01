@@ -219,3 +219,14 @@ def test_only_the_latest_run_is_kept(tmp_path):
     for _ in range(2): last = pipeline.topics(items, cl, emb, con).attrs["run_id"]
     for tab in pipeline.RUN_TABLES:
         assert con.execute(f"select distinct run_id from {tab}").fetchall() == [(last,)]
+
+
+def test_negative_focus_duration_clamped_to_zero(tmp_path):
+    cfg = SimpleNamespace(db=tmp_path / "t.duckdb", min_seconds=10)
+    con = db.connect(cfg)
+    con.execute(
+        "INSERT INTO brave_visits VALUES (1, 1700000000, 'https://example.com/a', 'example.com', 'Graph engineering notes', 'link', 60.0, -36.0, NULL)"
+    )
+    ev = pipeline.events({}, cfg, con)
+    assert len(ev) == 1
+    assert ev.attention_s.iloc[0] == 0.0
