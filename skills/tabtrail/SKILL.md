@@ -20,7 +20,7 @@ Repository: https://github.com/arjunprakash027/tabtrail
 
 1. Run `tabtrail --help`. If the command is not found, tell the user to install it (see "Install").
 2. Run `tabtrail --json last-run`.
-3. If `should_run` is `true`, run `tabtrail run`. A run takes about 40 s with a warm cache. The first run takes longer.
+3. If `should_run` is `true`, run `tabtrail run` (if `TABTRAIL_SYNC_REPO` is set, this also auto-pushes the fresh snapshot to Hugging Face—no separate push step needed; pass `--sync-repo <OWNER/REPO>` to push explicitly, or `--no-sync` to keep it local). A run takes about 40 s with a warm cache. The first run takes longer.
 
 ## Install
 
@@ -42,7 +42,7 @@ Put `--json` before the command. All commands except `interests` and `profile` p
 | Task | Command |
 |---|---|
 | Find out if a new run is necessary | `tabtrail --json last-run` |
-| Update the topics | `tabtrail run` |
+| Update the topics (and auto-push if `TABTRAIL_SYNC_REPO` is set) | `tabtrail run` (or `tabtrail run --sync-repo <OWNER/REPO>`) |
 | Get the top topics | `tabtrail --json interests --mode top --limit 10` |
 | Get the topics that grow now | `tabtrail --json interests --mode rising` |
 | Get the topics that the user stopped | `tabtrail --json interests --mode fading` |

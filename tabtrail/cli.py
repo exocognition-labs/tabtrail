@@ -17,7 +17,7 @@ def summarize(v):
         return {"shape": list(v.shape)}
     return v
 
-def run(cfg, to):
+def run(cfg, to, sync_repo=None, no_sync=False):
     con = db.connect(cfg); dr = build()
     want = STEPS[: STEPS.index(to) + 1]
     t0 = time.time(); res = dr.execute(want, inputs={"cfg": cfg, "con": con}); con.close()
@@ -25,13 +25,23 @@ def run(cfg, to):
     con = db.connect(cfg)
     run_id = out.get("topics", {}).get("run_id")   # same id as the topics it made; a new id when no topics were written
     con.execute("INSERT INTO runs VALUES (coalesce(?, nextval('run_seq')), ?, ?)", [run_id, int(time.time()), json.dumps(out, default=str)]); con.close()
+    target = (sync_repo if sync_repo is not None else getattr(cfg, "sync_repo", "")).strip()
+    if to == STEPS[-1] and target and not no_sync:
+        from . import hub, snapshot
+        try:
+            out["sync"] = hub.sync(cfg, target, create=True)
+        except snapshot.SnapshotError as error:
+            out["sync"] = {"repo": target, "error": str(error)}
     return out
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="tabtrail", description="Map your interests locally and publish private snapshots on demand.")
     p.add_argument("--json", action="store_true", help="print JSON (for scripts and AI agents)")
     sub = p.add_subparsers(dest="cmd", required=True)
-    r = sub.add_parser("run", help="run the pipeline: " + " -> ".join(STEPS)); r.add_argument("--to", choices=STEPS, default=STEPS[-1], help="stop after this step")
+    r = sub.add_parser("run", help="run the pipeline: " + " -> ".join(STEPS))
+    r.add_argument("--to", choices=STEPS, default=STEPS[-1], help="stop after this step")
+    r.add_argument("--sync-repo", help="private Hugging Face dataset to auto-sync after a full run (overrides TABTRAIL_SYNC_REPO)")
+    r.add_argument("--no-sync", action="store_true", help="skip automatic Hub sync even when TABTRAIL_SYNC_REPO is set")
     sub.add_parser("graph", help="list each step and the steps it needs")
     i = sub.add_parser("interests", help="interests from the latest run")
     i.add_argument("--mode", choices=["top", "recent", "rising", "fading"], default="top")
@@ -72,7 +82,7 @@ def main(argv=None):
     sync.add_argument("--repo", required=True, help="dedicated private dataset for scheduled metrics")
     sync.add_argument("--create", action="store_true", help="create the dataset privately if it does not exist")
     a = p.parse_args(argv); cfg = config.load()
-    if a.cmd == "run": out = run(cfg, a.to)
+    if a.cmd == "run": out = run(cfg, a.to, sync_repo=a.sync_repo, no_sync=a.no_sync)
     elif a.cmd == "graph":
         dr = build()
         out = {v.name: sorted(v.required_dependencies) for v in dr.list_available_variables() if v.name in STEPS}

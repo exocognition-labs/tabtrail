@@ -61,7 +61,7 @@ After a change to clustering or filters, check the result:
 
 ## For an AI agent that uses tabtrail
 
-1. Run `tabtrail --json last-run`. If `should_run` is true, run `tabtrail run`.
+1. Run `tabtrail --json last-run`. If `should_run` is true, run `tabtrail run` (if `TABTRAIL_SYNC_REPO` is set, it also auto-pushes the snapshot to Hugging Face; or pass `--sync-repo <OWNER/REPO>`).
 2. Ask with `tabtrail --json interests --mode top|recent|rising|fading`. Add `--source brave|claude|pi|codex|antigravity` to filter.
 3. Look inside a topic with `tabtrail --json topic <topic_id>`.
 4. Place new text with `tabtrail --json match --kind search|page|chat --text "..."`. The text is not saved.

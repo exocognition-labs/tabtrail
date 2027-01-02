@@ -295,6 +295,7 @@ Set these environment variables.
 | `TABTRAIL_EMBED_MODEL` | `nomic-embed-text` | Embedding model |
 | `TABTRAIL_MIN_SECONDS` | `10` | Minimum time for a page to count |
 | `TABTRAIL_STALE_HOURS` | `24` | Age at which `last-run` asks for a new run |
+| `TABTRAIL_SYNC_REPO` | unset | Optional private Hugging Face dataset (`OWNER/NAME`) to auto-sync after a full `tabtrail run` (override with `--sync-repo` or skip with `--no-sync`) |
 
 ## Privacy
 
@@ -403,7 +404,9 @@ dataset name with your own values.
 
 Sync publishes the latest completed run with blank labels. It skips identical
 snapshots and refuses a dataset used for manual publishing. Regular
-`tabtrail run` stores results locally.
+`tabtrail run` stores results locally unless `TABTRAIL_SYNC_REPO` or
+`--sync-repo` is set, in which case `tabtrail run` automatically runs `sync`
+after a full run.
 
 ## Open a topic's evidence in Funes
 

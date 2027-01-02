@@ -165,3 +165,37 @@ def test_hub_refuses_to_overwrite_a_concurrent_update(tmp_path, interest_map, mo
     with pytest.raises(snapshot.SnapshotError, match="Dataset changed"):
         hub.push(writer, "tester/concurrent", bundle, approval)
     assert api.attempts == 1
+
+
+def test_run_auto_sync_opt_in(tmp_path, monkeypatch):
+    from tabtrail import hub
+
+    class FakeDriver:
+        def execute(self, want, inputs):
+            return {step: {} for step in want}
+
+    calls = []
+    monkeypatch.setattr(cli, "build", lambda: FakeDriver())
+    monkeypatch.setattr(hub, "sync", lambda cfg, repo, create=False: (calls.append((repo, create)) or {"repo": repo, "changed": True}))
+    cfg = SimpleNamespace(db=tmp_path / "tabtrail.duckdb", sync_repo="")
+
+    # Local-only by default
+    out = cli.run(cfg, "profile_md")
+    assert "sync" not in out and calls == []
+
+    # Opt-in via config.sync_repo (TABTRAIL_SYNC_REPO)
+    cfg_sync = SimpleNamespace(db=tmp_path / "tabtrail.duckdb", sync_repo="tester/metrics")
+    out = cli.run(cfg_sync, "profile_md")
+    assert out["sync"] == {"repo": "tester/metrics", "changed": True}
+    assert calls == [("tester/metrics", True)]
+
+    # Skipped on partial runs or --no-sync
+    calls.clear()
+    assert "sync" not in cli.run(cfg_sync, "events")
+    assert "sync" not in cli.run(cfg_sync, "profile_md", no_sync=True)
+    assert calls == []
+
+    # Explicit --sync-repo overrides config
+    out = cli.run(cfg, "profile_md", sync_repo="tester/override")
+    assert out["sync"]["repo"] == "tester/override"
+    assert calls == [("tester/override", True)]

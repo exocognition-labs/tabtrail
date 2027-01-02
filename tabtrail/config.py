@@ -35,6 +35,7 @@ class Config:
     lines_per_run: int    # cap on new LLM lines per run, so a daily run stays short
     llm_model: str
     min_seconds: int
+    sync_repo: str = ""
 
     @property
     def antigravity_dir(self) -> pathlib.Path: return self.antigravity_dirs[0]
@@ -72,4 +73,5 @@ def load() -> Config:
         ollama=_env("OLLAMA", "http://localhost:11434"), embed_model=_env("EMBED_MODEL", "nomic-embed-text"),
         lines=_env("LINES", "mlx"), lines_per_run=int(_env("LINES_PER_RUN", "200")),
         llm_model=_env("LLM_MODEL", "mlx-community/Qwen3-1.7B-4bit"),
-        min_seconds=int(_env("MIN_SECONDS", "10")))
+        min_seconds=int(_env("MIN_SECONDS", "10")),
+        sync_repo=_env("SYNC_REPO", "").strip())
